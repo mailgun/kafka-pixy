@@ -65,6 +65,48 @@ for details).
   applications using it. Remember that it only provides a message based
   API - no batching, therefore using it over network is suboptimal.
 
+## Prometheus metrics
+
+Enable the optional, dedicated HTTP listener in the configuration file:
+
+```yaml
+metrics_addr: "127.0.0.1:19093"
+```
+
+Prometheus can scrape it independently of the REST API, including in gRPC-only
+deployments:
+
+```yaml
+scrape_configs:
+  - job_name: kafka-pixy
+    metrics_path: /_metrics
+    static_configs:
+      - targets: ["127.0.0.1:19093"]
+```
+
+The listener is disabled by default. It serves `/_metrics` (also available at
+`/metrics`) without authentication
+or TLS; use a trusted interface and restrict network access. For a remote
+Prometheus server, use an appropriate private bind address and scrape target.
+
+The endpoint includes Go runtime and process collectors, plus these producer
+metrics labeled by configured `cluster`:
+
+| Metric | Meaning |
+| --- | --- |
+| `kafka_pixy_producer_enqueue_duration_seconds` | Histogram of submission time, including dispatcher queue backpressure. |
+| `kafka_pixy_producer_delivery_duration_seconds` | Histogram from submission until final Kafka success/error handling, including enqueue time and retries. |
+| `kafka_pixy_producer_messages_total` | Completed messages, additionally labeled `result="success"` or `result="error"`. |
+| `kafka_pixy_producer_inflight_messages` | Submitted messages awaiting completion, including calls blocked while enqueueing. |
+| `kafka_pixy_producer_queue_depth` | Buffered dispatcher messages; excludes the dispatcher's current message and messages already passed to Sarama. |
+
+Both synchronous and asynchronous sends are measured. An asynchronous API response
+only indicates local acceptance; the completion counter changes when the final
+Kafka result is handled. Success reflects the configured `required_acks` policy,
+not necessarily replicated durability. Histogram buckets span 100 microseconds
+to 60 seconds, with longer observations in the `+Inf` bucket. Scrapes read local
+state only and do not query Kafka. Metrics have no topic, key, or error-text labels.
+
 ## gRPC API
 
 [gRPC](http://www.grpc.io/docs/guides/) is an open source framework

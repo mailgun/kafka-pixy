@@ -13,6 +13,7 @@ import (
 	"github.com/mailgun/kafka-pixy/offsetmgr"
 	"github.com/mailgun/kafka-pixy/producer"
 	"github.com/pkg/errors"
+	"github.com/prometheus/client_golang/prometheus"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -90,6 +91,11 @@ type eventsChID struct {
 
 // Spawn creates a proxy instance and starts its internal goroutines.
 func Spawn(parentActDesc *actor.Descriptor, name string, cfg *config.Proxy) (*T, error) {
+	return SpawnWithMetrics(parentActDesc, name, cfg, nil)
+}
+
+// SpawnWithMetrics starts a proxy with optional producer metrics.
+func SpawnWithMetrics(parentActDesc *actor.Descriptor, name string, cfg *config.Proxy, registerer prometheus.Registerer) (*T, error) {
 	p := T{
 		actDesc:     parentActDesc.NewChild(name),
 		cfg:         cfg,
@@ -101,7 +107,7 @@ func Spawn(parentActDesc *actor.Descriptor, name string, cfg *config.Proxy) (*T,
 		return nil, errors.Wrap(err, "failed to create Kafka client")
 	}
 	p.offsetMgrF = offsetmgr.SpawnFactory(p.actDesc, cfg, p.kafkaClt)
-	if p.producer, err = producer.Spawn(p.actDesc, cfg); err != nil {
+	if p.producer, err = producer.SpawnWithMetrics(p.actDesc, cfg, registerer); err != nil {
 		return nil, errors.Wrap(err, "failed to spawn producer")
 	}
 	if !cfg.Consumer.Disabled {

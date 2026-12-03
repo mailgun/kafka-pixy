@@ -30,6 +30,7 @@ func (s *ConfigSuite) TestFromYAMLNoProxies(c *C) {
 // left intact.
 func (s *ConfigSuite) TestFromYAML(c *C) {
 	data := []byte("" +
+		"metrics_addr: 127.0.0.1:19093\n" +
 		"proxies:\n" +
 		"  bar:\n" +
 		"    client_id: foo\n" +
@@ -47,6 +48,7 @@ func (s *ConfigSuite) TestFromYAML(c *C) {
 	c.Assert(err, IsNil)
 
 	expected := DefaultApp("bar")
+	expected.MetricsAddr = "127.0.0.1:19093"
 	expected.Proxies["bar"].ClientID = "foo"
 	expected.Proxies["bar"].Kafka.SeedPeers = []string{"192.168.19.2:9092", "192.168.19.3:9092"}
 	expected.Proxies["bar"].Consumer.LongPollingTimeout = 5 * time.Second

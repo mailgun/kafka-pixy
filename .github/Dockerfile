@@ -7,19 +7,10 @@
 # See https://github.com/mailgun/dockerworld/images for current pinned version
 
 # This creates an cached layer of our dependencies for subsequent builds to use
-FROM golang:1.18.3 AS deps
+FROM golang:1.27-alpine AS deps
 WORKDIR /go/src
 RUN --mount=type=bind,target=/go/src,rw go mod download
 
-# ==========================================================================
-# NOTE: Since tests are run in travis, we just build the container image
-# ==========================================================================
-# Run tests
-#FROM deps as test
-#RUN --mount=type=bind,target=/go/src,rw \
-    #go fmt ./... && \
-    #go vet ./... && \
-    #go test -v -p 1 -race -parallel=1 -tags holster_test_mode ./...
 
 # Build cmds
 FROM deps as build

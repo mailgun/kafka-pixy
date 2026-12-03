@@ -30,6 +30,9 @@ type App struct {
 	// TCP address that HTTP API server should listen on.
 	TCPAddr string `yaml:"tcp_addr"`
 
+	// TCP address for the internal Prometheus /_metrics endpoint. Empty disables it.
+	MetricsAddr string `yaml:"metrics_addr"`
+
 	// Unix domain socket address that HTTP API server should listen on.
 	// Listening on a unix domain socket is disabled by default.
 	UnixAddr string `yaml:"unix_addr"`

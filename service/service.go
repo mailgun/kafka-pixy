@@ -11,7 +11,9 @@ import (
 	"github.com/mailgun/kafka-pixy/server"
 	"github.com/mailgun/kafka-pixy/server/grpcsrv"
 	"github.com/mailgun/kafka-pixy/server/httpsrv"
+	"github.com/mailgun/kafka-pixy/server/metricssrv"
 	"github.com/pkg/errors"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 type T struct {
@@ -22,15 +24,37 @@ type T struct {
 	wg      sync.WaitGroup
 }
 
-func Spawn(cfg *config.App) (*T, error) {
+func Spawn(cfg *config.App) (_ *T, err error) {
 	s := &T{
 		actDesc: actor.Root().NewChild("service"),
 		proxies: make(map[string]*proxy.T, len(cfg.Proxies)),
 		stopCh:  make(chan struct{}),
 	}
-
+	var registry *prometheus.Registry
+	var metricsSrv *metricssrv.T
+	if cfg.MetricsAddr != "" {
+		registry = prometheus.NewRegistry()
+		for _, collector := range []prometheus.Collector{prometheus.NewGoCollector(), prometheus.NewProcessCollector(prometheus.ProcessCollectorOpts{})} {
+			if err := registry.Register(collector); err != nil {
+				return nil, errors.Wrap(err, "failed to register runtime metrics")
+			}
+		}
+		metricsSrv, err = metricssrv.New(cfg.MetricsAddr, registry)
+		if err != nil {
+			return nil, errors.Wrap(err, "failed to start metrics server")
+		}
+		defer func() {
+			if err != nil {
+				metricsSrv.Stop()
+			}
+		}()
+	}
 	for cluster, pxyCfg := range cfg.Proxies {
-		pxy, err := proxy.Spawn(actor.Root(), cluster, pxyCfg)
+		var registerer prometheus.Registerer
+		if registry != nil {
+			registerer = prometheus.WrapRegistererWith(prometheus.Labels{"cluster": cluster}, registry)
+		}
+		pxy, err := proxy.SpawnWithMetrics(actor.Root(), cluster, pxyCfg, registerer)
 		if err != nil {
 			s.stopProxies()
 			return nil, errors.Wrapf(err, "failed to spawn proxy, name=%s", cluster)
@@ -71,7 +95,11 @@ func Spawn(cfg *config.App) (*T, error) {
 	}
 
 	if len(s.servers) == 0 {
+		s.stopProxies()
 		return nil, errors.Errorf("at least one API server should be configured")
+	}
+	if registry != nil {
+		s.servers = append(s.servers, metricsSrv)
 	}
 
 	actor.Spawn(s.actDesc, &s.wg, s.run)

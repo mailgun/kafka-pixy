@@ -9,6 +9,7 @@ import (
 	"github.com/mailgun/kafka-pixy/actor"
 	"github.com/mailgun/kafka-pixy/config"
 	"github.com/pkg/errors"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 const (
@@ -32,6 +33,7 @@ type T struct {
 	dispatcherCh    chan *sarama.ProducerMessage
 	responseCh      chan Response
 	wg              sync.WaitGroup
+	metrics         *metrics
 
 	// To be used in tests only
 	testDroppedMsgCh chan<- *sarama.ProducerMessage
@@ -44,6 +46,11 @@ type Response struct {
 
 // Spawn creates a producer instance and starts its internal goroutines.
 func Spawn(parentActDesc *actor.Descriptor, cfg *config.Proxy) (*T, error) {
+	return SpawnWithMetrics(parentActDesc, cfg, nil)
+}
+
+// SpawnWithMetrics starts a producer and registers its metrics when registerer is non-nil.
+func SpawnWithMetrics(parentActDesc *actor.Descriptor, cfg *config.Proxy, registerer prometheus.Registerer) (*T, error) {
 	saramaCfg := cfg.SaramaProducerCfg()
 	saramaCfg.Producer.Return.Successes = true
 	saramaCfg.Producer.Return.Errors = true
@@ -65,6 +72,19 @@ func Spawn(parentActDesc *actor.Descriptor, cfg *config.Proxy) (*T, error) {
 		shutdownTimeout: cfg.Producer.ShutdownTimeout,
 		dispatcherCh:    make(chan *sarama.ProducerMessage, cfg.Producer.ChannelBufferSize),
 		responseCh:      make(chan Response, cfg.Producer.ChannelBufferSize),
+	}
+	if registerer != nil {
+		p.metrics = newMetrics(p.dispatcherCh)
+		if err := registerer.Register(p.metrics); err != nil {
+			// No messages have been submitted, so shutdown does not require draining results.
+			if closeErr := saramaProducer.Close(); closeErr != nil {
+				p.dispActDesc.Log().WithError(closeErr).Error("Failed to close producer after metrics registration error")
+			}
+			if closeErr := saramaClient.Close(); closeErr != nil {
+				p.dispActDesc.Log().WithError(closeErr).Error("Failed to close Kafka client after metrics registration error")
+			}
+			return nil, errors.Wrap(err, "failed to register producer metrics")
+		}
 	}
 	actor.Spawn(p.mergActDesc, &p.wg, p.runMerger)
 	actor.Spawn(p.dispActDesc, &p.wg, p.runDispatcher)
@@ -94,14 +114,24 @@ func (p *T) Produce(topic string, key, message sarama.Encoder, headers []sarama.
 // Errors are silently ignored.
 func (p *T) AsyncProduce(topic string, key, message sarama.Encoder, headers []sarama.RecordHeader) <-chan Response {
 	responseCh := make(chan Response, 1)
+	var metadata interface{} = responseCh
+	var started time.Time
+	if p.metrics != nil {
+		started = time.Now()
+		p.metrics.inflight.Inc()
+		metadata = messageMetadata{replyCh: responseCh, started: started}
+	}
 	prodMsg := &sarama.ProducerMessage{
 		Topic:    topic,
 		Key:      key,
 		Value:    message,
 		Headers:  headers,
-		Metadata: responseCh,
+		Metadata: metadata,
 	}
 	p.dispatcherCh <- prodMsg
+	if p.metrics != nil {
+		p.metrics.enqueue.Observe(time.Since(started).Seconds())
+	}
 	return responseCh
 }
 
@@ -197,6 +227,16 @@ shutdownNow:
 // handleProduceResult inspects a production results and if it is an error
 // then logs it.
 func (p *T) handleProduceResult(result Response) {
+	if metadata, ok := result.Msg.Metadata.(messageMetadata); ok {
+		p.metrics.delivery.Observe(time.Since(metadata.started).Seconds())
+		p.metrics.inflight.Dec()
+		if result.Err == nil {
+			p.metrics.successes.Inc()
+		} else {
+			p.metrics.errors.Inc()
+		}
+		metadata.replyCh <- result
+	}
 	if replyCh, ok := result.Msg.Metadata.(chan Response); ok {
 		replyCh <- result
 	}
