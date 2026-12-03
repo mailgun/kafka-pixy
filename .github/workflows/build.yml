@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  pull_request:
+
+# Cancels any in-flight actions if the PR is updated before
+# jobs complete. Save time and money!
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: mailgun/workflows/.github/workflows/go-build.yaml@main
+    secrets: inherit
+    with:
+      deploy_helper: true
+      golangci_lint: true
+      lint_version: "v2.15.0"
+      compose_on_test: true
+      docker_build: true
