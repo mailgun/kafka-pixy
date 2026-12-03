@@ -33,7 +33,7 @@ jobs:
       # This creates a cache for the current PR, if none exists then
       # the cache from the most recent PR will be used.
       - name: Setup Docker layer Cache
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: /tmp/.buildx-cache
           key: ${{ runner.os }}-docker-${{ github.event.number }}

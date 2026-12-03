@@ -67,7 +67,8 @@ for details).
 
 ## Prometheus metrics
 
-Enable the optional, dedicated HTTP listener in the configuration file:
+The dedicated HTTP listener is enabled by default at `127.0.0.1:19093`.
+Its address can be changed in the configuration file:
 
 ```yaml
 metrics_addr: "127.0.0.1:19093"
@@ -84,8 +85,8 @@ scrape_configs:
       - targets: ["127.0.0.1:19093"]
 ```
 
-The listener is disabled by default. It serves `/_metrics` (also available at
-`/metrics`) without authentication
+Set `metrics_addr: ""` to disable the listener and producer metrics.
+It serves `/_metrics` (also available at `/metrics`) without authentication
 or TLS; use a trusted interface and restrict network access. For a remote
 Prometheus server, use an appropriate private bind address and scrape target.
 

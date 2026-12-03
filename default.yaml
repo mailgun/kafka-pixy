@@ -4,9 +4,10 @@ grpc_addr: 0.0.0.0:19091
 # TCP address that RESTful API server should listen on.
 tcp_addr: 0.0.0.0:19092
 
-# Optional internal Prometheus HTTP listener (disabled by default).
+# Internal Prometheus HTTP listener (enabled by default).
 # This endpoint has no authentication or TLS; bind to a trusted interface.
-# metrics_addr: "127.0.0.1:19093"
+# Set to "" to disable metrics.
+metrics_addr: "127.0.0.1:19093"
 
 # Unix domain socket address that RESTful API server should listen on.
 # Listening on a unix domain socket is disabled by default.

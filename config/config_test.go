@@ -26,6 +26,21 @@ func (s *ConfigSuite) TestFromYAMLNoProxies(c *C) {
 		"at least on proxy must be configured")
 }
 
+func (s *ConfigSuite) TestFromYAMLMetricsAddress(c *C) {
+	for _, tc := range []struct {
+		yaml string
+		addr string
+	}{
+		{"", "127.0.0.1:19093"},
+		{"metrics_addr: \"\"\n", ""},
+		{"metrics_addr: 127.0.0.1:29093\n", "127.0.0.1:29093"},
+	} {
+		cfg, err := FromYAML([]byte(tc.yaml + "proxies:\n  default: {}\n"))
+		c.Assert(err, IsNil)
+		c.Assert(cfg.MetricsAddr, Equals, tc.addr)
+	}
+}
+
 // Configuration fields that are not explicitly mentioned if the YAML data are
 // left intact.
 func (s *ConfigSuite) TestFromYAML(c *C) {

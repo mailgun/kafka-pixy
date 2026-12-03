@@ -637,6 +637,7 @@ func newApp() *App {
 	appCfg := &App{}
 	appCfg.GRPCAddr = "0.0.0.0:19091"
 	appCfg.TCPAddr = "0.0.0.0:19092"
+	appCfg.MetricsAddr = "127.0.0.1:19093"
 	appCfg.Proxies = make(map[string]*Proxy)
 	return appCfg
 }
